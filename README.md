@@ -1,7 +1,8 @@
 # CapVideo
 
-Ferramenta local para gravar a tela com áudio pelo navegador e salvar em MP4, além de separar vídeos
-já salvos em **somente vídeo** (sem áudio) ou **somente áudio** (MP3).
+Ferramenta local para gravar a tela com áudio pelo navegador (MP4) ou só o áudio (MP3), separar vídeos
+já salvos em **somente vídeo** ou **somente áudio**, e cortar áudios em trechos nomeados com um
+mini-editor.
 
 ## Requisitos
 
@@ -62,6 +63,40 @@ Nesse modo, tudo o que aparece no monitor é gravado, e o áudio inclui qualquer
 
 > No Windows, a opção **Janela** não captura áudio. Use **Guia** ou **Tela inteira**.
 
+## Gravar somente o áudio (MP3)
+
+1. Em **O que gravar**, escolha **Somente áudio (MP3)**.
+2. Clique em **Iniciar gravação** e escolha a aba ou a tela como de costume, com a opção de áudio ligada.
+   O navegador sempre pede uma imagem para compartilhar, mas **só o som é gravado**.
+3. Clique em **Parar**. O arquivo é salvo como `audio_AAAA-MM-DD_HH-MM-SS.mp3`.
+
+Com **Incluir microfone** marcado, sua voz é misturada ao som. Se nenhum áudio for compartilhado, a
+gravação nem começa e a página avisa o motivo.
+
+## Cortar um áudio em trechos (editor de áudio)
+
+Exemplo: um áudio de 20 s em que os 10 primeiros segundos têm o som de uma galinha, e você quer salvar
+essa parte como `galinha_audio.mp3`.
+
+1. Em **Arquivos salvos**, clique em **Cortar áudio** no arquivo. Funciona com áudios e também com
+   vídeos, aproveitando só o som deles.
+2. O editor mostra a forma de onda. Para marcar o trecho, use qualquer uma das formas:
+   - **arraste** o mouse sobre a forma de onda, de 0:00 até 0:10;
+   - ou toque o áudio (**▶ Tocar** ou **Espaço**) e clique em **Marcar aqui** no início e no fim;
+   - ou digite os tempos em **Início** e **Fim** (aceita `10`, `10,5`, `0:10`, `1:02:03.250`).
+3. Digite o **Nome** (ex.: `galinha_audio`) e clique em **Adicionar trecho** (ou aperte **Enter**).
+4. Repita para quantos trechos quiser. Também dá para usar **Dividir o áudio inteiro em N partes
+   iguais**, que cria `<nome>_parte1`, `<nome>_parte2`… (e substitui os trechos já adicionados).
+5. Na lista de trechos você pode **renomear**, ajustar **início/fim**, **▶ Ouvir** ou **Remover** cada um.
+6. Clique em **Salvar N trechos**. Cada trecho vira um MP3 na pasta de destino com o nome escolhido.
+
+Dicas:
+- **Clique** na forma de onda para posicionar a reprodução; **Tocar seleção** ouve só o trecho marcado.
+- Use o **Zoom** para cortes precisos; a forma de onda rola acompanhando a reprodução.
+- O arquivo original nunca é alterado. Se já existir um arquivo com o mesmo nome, o novo recebe
+  ` (2)`, ` (3)`… em vez de sobrescrever.
+- Caracteres que o Windows não aceita em nomes de arquivo (`\ / : * ? " < > |`) viram `_`.
+
 ## Demais funções
 
 - **Incluir microfone**: marque antes de iniciar para misturar sua voz ao áudio gravado.
@@ -75,6 +110,7 @@ Nesse modo, tudo o que aparece no monitor é gravado, e o áudio inclui qualquer
   - **Reproduzir** → toca o arquivo na própria página
   - **Somente vídeo** → `<nome>_somente-video.mp4` (sem recodificar, é instantâneo)
   - **Somente áudio** → `<nome>_somente-audio.mp3`
+  - **Cortar áudio** → abre o editor de áudio (também disponível para arquivos de áudio)
 
 ## Problemas comuns
 

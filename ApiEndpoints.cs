@@ -16,6 +16,10 @@ public static class ApiEndpoints
 
     public sealed record SplitRequest(string Name, string Mode);
 
+    public sealed record CutSegment(string Name, double Start, double End);
+
+    public sealed record CutRequest(string Name, List<CutSegment>? Segments);
+
     public static void MapApi(this WebApplication app)
     {
         var api = app.MapGroup("/api").AddEndpointFilter(async (ctx, next) =>
@@ -54,7 +58,9 @@ public static class ApiEndpoints
 
     private static void MapRecordings(RouteGroupBuilder api)
     {
-        api.MapPost("/recordings", (RecordingStore store) => new { id = store.Start() });
+        // ?mode=audio → grava só o som e salva em MP3; qualquer outro valor → vídeo + áudio em MP4.
+        api.MapPost("/recordings", (RecordingStore store, string? mode) =>
+            new { id = store.Start(mode == "audio" ? RecordingMode.Audio : RecordingMode.Video) });
 
         api.MapPost("/recordings/{id:guid}/chunks/{index:int}",
             async (Guid id, int index, HttpRequest request, RecordingStore store, CancellationToken ct) =>
@@ -68,8 +74,9 @@ public static class ApiEndpoints
         api.MapPost("/recordings/{id:guid}/finish",
             async (Guid id, RecordingStore store, SettingsService settings, FFmpegService ffmpeg) =>
             {
-                var tempWebm = await store.CompleteAsync(id);
-                if (tempWebm is null) return Results.Problem("Gravação não encontrada.", statusCode: 404);
+                var recording = await store.CompleteAsync(id);
+                if (recording is null) return Results.Problem("Gravação não encontrada.", statusCode: 404);
+                var tempWebm = recording.Path;
 
                 if (new FileInfo(tempWebm).Length == 0)
                 {
@@ -78,19 +85,23 @@ public static class ApiEndpoints
                 }
 
                 var folder = settings.EnsureOutputFolder();
-                var baseName = $"gravacao_{DateTime.Now:yyyy-MM-dd_HH-mm-ss}";
-                var mp4 = UniquePath(folder, baseName, ".mp4");
+                var stamp = DateTime.Now.ToString("yyyy-MM-dd_HH-mm-ss");
+                var audioOnly = recording.Mode == RecordingMode.Audio;
+                var baseName = audioOnly ? $"audio_{stamp}" : $"gravacao_{stamp}";
+                var output = UniquePath(folder, baseName, audioOnly ? ".mp3" : ".mp4");
 
                 // A conversão continua mesmo se a aba for fechada no meio (sem CancellationToken da requisição).
-                var result = await ffmpeg.ConvertToMp4Async(tempWebm, mp4);
+                var result = audioOnly
+                    ? await ffmpeg.ExtractAudioOnlyAsync(tempWebm, output)
+                    : await ffmpeg.ConvertToMp4Async(tempWebm, output);
                 if (result.Success)
                 {
                     File.Delete(tempWebm);
-                    return Results.Ok(new { file = Path.GetFileName(mp4) });
+                    return Results.Ok(new { file = Path.GetFileName(output) });
                 }
 
                 // Nunca perder a gravação: se a conversão falhar, guarda o WebM original na pasta.
-                if (File.Exists(mp4)) File.Delete(mp4);
+                if (File.Exists(output)) File.Delete(output);
                 var fallback = UniquePath(folder, baseName, ".webm");
                 File.Move(tempWebm, fallback);
                 return Results.Problem(
@@ -155,6 +166,93 @@ public static class ApiEndpoints
             if (File.Exists(output)) File.Delete(output);
             return Results.Problem(result.Error, statusCode: 422);
         });
+
+        // ----- Editor de áudio -----
+
+        api.MapGet("/files/{name}/waveform",
+            async (string name, SettingsService settings, FFmpegService ffmpeg, CancellationToken ct) =>
+            {
+                var path = ResolveFile(settings.OutputFolder, name);
+                if (path is null || KindOf(name) is null) return Results.NotFound();
+
+                var (waveform, error) = await ffmpeg.GetWaveformAsync(path, ct);
+                return waveform is null
+                    ? Results.Problem(error, statusCode: 422)
+                    : Results.Ok(new
+                    {
+                        duration = waveform.Duration,
+                        peaksPerSecond = waveform.PeaksPerSecond,
+                        peaks = waveform.Peaks,
+                    });
+            });
+
+        api.MapPost("/files/cut", async (CutRequest request, SettingsService settings, FFmpegService ffmpeg) =>
+        {
+            var folder = settings.EnsureOutputFolder();
+            var input = ResolveFile(folder, request.Name);
+            if (input is null || KindOf(request.Name) is null)
+                return Results.Problem("Arquivo não encontrado na pasta de destino.", statusCode: 404);
+
+            if (request.Segments is not { Count: > 0 })
+                return Results.Problem("Adicione pelo menos um trecho.", statusCode: 400);
+            if (request.Segments.Count > MaxSegments)
+                return Results.Problem($"No máximo {MaxSegments} trechos por vez.", statusCode: 400);
+
+            // Valida tudo antes de gerar qualquer arquivo.
+            var jobs = new List<(string SafeName, CutSegment Segment)>();
+            foreach (var (segment, i) in request.Segments.Select((s, i) => (s, i + 1)))
+            {
+                var safeName = SanitizeFileName(segment.Name);
+                if (safeName is null)
+                    return Results.Problem($"O trecho {i} está sem nome.", statusCode: 400);
+                if (!double.IsFinite(segment.Start) || !double.IsFinite(segment.End)
+                    || segment.Start < 0 || segment.End - segment.Start < 0.01)
+                    return Results.Problem($"O trecho \"{segment.Name}\" tem início/fim inválidos.", statusCode: 400);
+                jobs.Add((safeName, segment));
+            }
+
+            var created = new List<string>();
+            foreach (var (safeName, segment) in jobs)
+            {
+                var output = UniquePath(folder, safeName, ".mp3");
+                var result = await ffmpeg.CutAudioAsync(input, output, segment.Start, segment.End - segment.Start);
+                if (!result.Success)
+                {
+                    if (File.Exists(output)) File.Delete(output);
+                    var already = created.Count > 0 ? $" Já criados: {string.Join(", ", created)}." : "";
+                    return Results.Problem($"Falha no trecho \"{segment.Name}\": {result.Error}{already}",
+                        statusCode: 422);
+                }
+                created.Add(Path.GetFileName(output));
+            }
+
+            return Results.Ok(new { files = created });
+        });
+    }
+
+    private const int MaxSegments = 200;
+
+    private static readonly HashSet<string> ReservedNames = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "CON", "PRN", "AUX", "NUL",
+        "COM1", "COM2", "COM3", "COM4", "COM5", "COM6", "COM7", "COM8", "COM9",
+        "LPT1", "LPT2", "LPT3", "LPT4", "LPT5", "LPT6", "LPT7", "LPT8", "LPT9",
+    };
+
+    /// <summary>Transforma o nome digitado num nome de arquivo válido no Windows (sem extensão).</summary>
+    private static string? SanitizeFileName(string? name)
+    {
+        if (string.IsNullOrWhiteSpace(name)) return null;
+
+        var clean = name.Trim();
+        if (clean.EndsWith(".mp3", StringComparison.OrdinalIgnoreCase)) clean = clean[..^4];
+
+        var invalid = Path.GetInvalidFileNameChars();
+        clean = new string(clean.Select(c => invalid.Contains(c) ? '_' : c).ToArray()).Trim().TrimEnd('.', ' ');
+        if (clean.Length > 120) clean = clean[..120].TrimEnd('.', ' ');
+        if (ReservedNames.Contains(clean)) clean = "_" + clean;
+
+        return clean.Length == 0 ? null : clean;
     }
 
     private static string? KindOf(string fileName)

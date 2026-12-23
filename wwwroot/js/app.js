@@ -6,6 +6,7 @@ const els = {
   preview: $('preview'),
   previewPlaceholder: $('preview-placeholder'),
   recBadge: $('rec-badge'),
+  recLabel: $('rec-label'),
   timer: $('timer'),
   btnStart: $('btn-start'),
   btnStop: $('btn-stop'),
@@ -74,13 +75,20 @@ let rec = null;
 /** true enquanto ainda há envio/conversão pendente; avisa antes de fechar a aba. */
 let busy = false;
 
-function pickMimeType() {
-  const candidates = [
-    'video/webm;codecs=vp9,opus',
-    'video/webm;codecs=vp8,opus',
-    'video/webm',
-  ];
+function pickMimeType(mode) {
+  const candidates = mode === 'audio'
+    ? ['audio/webm;codecs=opus', 'audio/webm']
+    : ['video/webm;codecs=vp9,opus', 'video/webm;codecs=vp8,opus', 'video/webm'];
   return candidates.find((t) => MediaRecorder.isTypeSupported(t)) || '';
+}
+
+/** 'video' (vídeo + áudio → MP4) ou 'audio' (somente áudio → MP3). */
+function selectedMode() {
+  return document.querySelector('input[name="rec-mode"]:checked').value;
+}
+
+function setModeEnabled(enabled) {
+  document.querySelectorAll('input[name="rec-mode"]').forEach((r) => { r.disabled = !enabled; });
 }
 
 async function uploadChunk(id, index, blob) {
@@ -105,8 +113,12 @@ async function startRecording() {
     return;
   }
 
+  const mode = selectedMode();
   els.btnStart.disabled = true;
-  setStatus(els.recordStatus, 'Escolha o que deseja gravar na janela do navegador…');
+  setModeEnabled(false);
+  setStatus(els.recordStatus, mode === 'audio'
+    ? 'Escolha a aba ou a tela cujo som será gravado (o navegador sempre pede uma imagem, mas só o áudio é salvo)…'
+    : 'Escolha o que deseja gravar na janela do navegador…');
 
   let display;
   try {
@@ -125,6 +137,7 @@ async function startRecording() {
     });
   } catch (err) {
     els.btnStart.disabled = false;
+    setModeEnabled(true);
     if (err.name === 'NotAllowedError') setStatus(els.recordStatus, 'Captura cancelada.');
     else setStatus(els.recordStatus, `Não foi possível iniciar a captura: ${err.message}`, 'error');
     return;
@@ -142,7 +155,7 @@ async function startRecording() {
 
   // Monta o stream final: vídeo da tela + áudio (sistema/aba, microfone, ou os dois mixados).
   const audioSources = [display, mic].filter((s) => s && s.getAudioTracks().length > 0);
-  if (display.getAudioTracks().length === 0) {
+  if (display.getAudioTracks().length === 0 && !(mode === 'audio' && mic)) {
     warnings.push('sem áudio do sistema — compartilhe uma aba ou a tela inteira marcando a opção de áudio');
   }
 
@@ -158,29 +171,43 @@ async function startRecording() {
     }
     audioTracks = destination.stream.getAudioTracks();
   }
-  const stream = new MediaStream([...display.getVideoTracks(), ...audioTracks]);
-
-  let id;
-  try {
-    ({ id } = await api('/api/recordings', { method: 'POST' }));
-  } catch (err) {
+  const abort = (message) => {
     display.getTracks().forEach((t) => t.stop());
     mic?.getTracks().forEach((t) => t.stop());
     audioContext?.close();
     els.btnStart.disabled = false;
-    setStatus(els.recordStatus, `Erro ao iniciar no servidor: ${err.message}`, 'error');
+    setModeEnabled(true);
+    setStatus(els.recordStatus, message, 'error');
+  };
+
+  if (mode === 'audio' && audioTracks.length === 0) {
+    abort('Nenhum áudio foi compartilhado. Escolha uma aba (com “Compartilhar áudio da guia” ligado), '
+      + 'a tela inteira (com “Compartilhar áudio do sistema”) ou marque “Incluir microfone”.');
     return;
   }
 
-  const mimeType = pickMimeType();
+  // No modo áudio, a imagem só serve de prévia: o gravador recebe apenas as faixas de som.
+  const stream = mode === 'audio'
+    ? new MediaStream(audioTracks)
+    : new MediaStream([...display.getVideoTracks(), ...audioTracks]);
+
+  let id;
+  try {
+    ({ id } = await api(`/api/recordings?mode=${mode}`, { method: 'POST' }));
+  } catch (err) {
+    abort(`Erro ao iniciar no servidor: ${err.message}`);
+    return;
+  }
+
+  const mimeType = pickMimeType(mode);
   const recorder = new MediaRecorder(stream, {
     ...(mimeType && { mimeType }),
-    videoBitsPerSecond: 8_000_000,
+    ...(mode === 'video' && { videoBitsPerSecond: 8_000_000 }),
     audioBitsPerSecond: 192_000,
   });
 
   rec = {
-    id, display, mic, audioContext, recorder,
+    id, mode, display, mic, audioContext, recorder,
     nextIndex: 0,
     uploads: Promise.resolve(),
     uploadError: null,
@@ -216,6 +243,7 @@ async function startRecording() {
   els.preview.srcObject = display; // prévia sempre muda, para não gerar eco
   els.previewPlaceholder.hidden = true;
   els.recBadge.hidden = false;
+  els.recLabel.textContent = mode === 'audio' ? 'REC ÁUDIO' : 'REC';
   els.timer.textContent = '00:00';
   session.timerHandle = setInterval(() => {
     els.timer.textContent = formatElapsed(Date.now() - session.startedAt);
@@ -224,7 +252,9 @@ async function startRecording() {
   els.chkMic.disabled = true;
 
   setStatus(els.recordStatus,
-    warnings.length ? `Gravando — atenção: ${warnings.join('; ')}.` : 'Gravando…',
+    warnings.length
+      ? `Gravando — atenção: ${warnings.join('; ')}.`
+      : (mode === 'audio' ? 'Gravando somente o áudio…' : 'Gravando…'),
     warnings.length ? 'error' : '');
 }
 
@@ -250,7 +280,8 @@ async function finishRecording(session) {
   setStatus(els.recordStatus, 'Enviando o final da gravação…', 'busy');
   await session.uploads;
 
-  setStatus(els.recordStatus, 'Convertendo para MP4… (pode levar alguns segundos)', 'busy');
+  setStatus(els.recordStatus,
+    `Convertendo para ${session.mode === 'audio' ? 'MP3' : 'MP4'}… (pode levar alguns segundos)`, 'busy');
   try {
     const result = await api(`/api/recordings/${session.id}/finish`, { method: 'POST' });
     const note = session.uploadError ? ' (gravação incompleta por falha no envio)' : '';
@@ -261,6 +292,7 @@ async function finishRecording(session) {
     busy = false;
     els.btnStart.disabled = false;
     els.chkMic.disabled = false;
+    setModeEnabled(true);
     loadFiles();
   }
 }
@@ -357,6 +389,10 @@ function renderFileRow(file) {
       makeButton('Somente áudio', (e) => split(file, 'audio', e.currentTarget)),
     );
   }
+  actions.append(makeButton('Cortar áudio', () => {
+    els.player.pause();
+    AudioEditor.open(file);
+  }));
   actionsTd.append(actions);
 
   tr.append(nameTd, sizeTd, dateTd, actionsTd);

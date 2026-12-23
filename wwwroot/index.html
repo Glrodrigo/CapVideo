@@ -22,8 +22,20 @@
           A prévia da captura aparece aqui
         </div>
         <div id="rec-badge" class="rec-badge" hidden>
-          <span class="dot"></span> REC <span id="timer">00:00</span>
+          <span class="dot"></span> <span id="rec-label">REC</span> <span id="timer">00:00</span>
         </div>
+      </div>
+
+      <div class="mode-row" role="radiogroup" aria-label="O que gravar">
+        <span class="mode-label">O que gravar:</span>
+        <label class="mode-option">
+          <input type="radio" name="rec-mode" value="video" checked>
+          <span>Vídeo + áudio <small>(MP4)</small></span>
+        </label>
+        <label class="mode-option">
+          <input type="radio" name="rec-mode" value="audio">
+          <span>Somente áudio <small>(MP3)</small></span>
+        </label>
       </div>
 
       <div class="controls">
@@ -83,6 +95,90 @@
     </section>
   </main>
 
+  <!-- Editor de áudio: cortar um arquivo em trechos nomeados -->
+  <dialog id="editor" class="editor">
+    <div class="editor-head">
+      <div>
+        <h2>Editor de áudio</h2>
+        <span id="ed-file" class="ed-file"></span>
+      </div>
+      <button id="ed-close" class="btn ghost small">Fechar</button>
+    </div>
+
+    <p id="ed-loading" class="status busy">Carregando forma de onda…</p>
+
+    <div id="ed-wave" class="ed-wave">
+      <div id="ed-scroll" class="ed-scroll">
+        <div id="ed-track" class="ed-track">
+          <canvas id="ed-canvas"></canvas>
+          <div id="ed-playhead" class="ed-playhead"></div>
+        </div>
+      </div>
+
+      <div class="ed-row">
+        <button id="ed-play" class="btn primary small">▶ Tocar</button>
+        <button id="ed-play-sel" class="btn small" disabled>Tocar seleção</button>
+        <span class="ed-time"><span id="ed-pos">0:00.000</span> / <span id="ed-dur">0:00.000</span></span>
+        <label class="ed-zoom">Zoom <input type="range" id="ed-zoom" min="1" max="50" step="1" value="1"></label>
+      </div>
+      <p class="hint ed-hint">
+        <strong>Arraste</strong> sobre a forma de onda para selecionar um trecho · <strong>clique</strong> para
+        posicionar · <strong>Espaço</strong> toca/pausa.
+      </p>
+
+      <fieldset class="ed-box">
+        <legend>Novo trecho</legend>
+        <div class="ed-row">
+          <label class="ed-field">Início
+            <input id="ed-sel-start" class="time-input" placeholder="0:00.000" autocomplete="off">
+          </label>
+          <button id="ed-mark-start" class="btn small" title="Usa a posição atual da reprodução">Marcar aqui</button>
+          <label class="ed-field">Fim
+            <input id="ed-sel-end" class="time-input" placeholder="0:00.000" autocomplete="off">
+          </label>
+          <button id="ed-mark-end" class="btn small" title="Usa a posição atual da reprodução">Marcar aqui</button>
+        </div>
+        <div class="ed-row">
+          <label class="ed-field ed-grow">Nome
+            <input id="ed-sel-name" placeholder="ex.: galinha_audio" autocomplete="off">
+          </label>
+          <button id="ed-add" class="btn primary small">Adicionar trecho</button>
+        </div>
+      </fieldset>
+
+      <div class="ed-row">
+        <label class="ed-field">Dividir o áudio inteiro em
+          <input type="number" id="ed-parts" min="2" max="200" value="2" class="num-input"> partes iguais
+        </label>
+        <button id="ed-split" class="btn small">Dividir</button>
+        <button id="ed-clear" class="btn ghost small">Limpar trechos</button>
+      </div>
+
+      <table class="files ed-segments">
+        <thead>
+          <tr>
+            <th>#</th>
+            <th>Nome do arquivo</th>
+            <th>Início</th>
+            <th>Fim</th>
+            <th class="num">Duração</th>
+            <th class="actions-col">Ações</th>
+          </tr>
+        </thead>
+        <tbody id="ed-seg-body"></tbody>
+      </table>
+      <p id="ed-empty" class="empty">Nenhum trecho ainda. Selecione uma parte do áudio e clique em “Adicionar trecho”.</p>
+
+      <div class="ed-foot">
+        <p id="ed-status" class="status" role="status"></p>
+        <button id="ed-save" class="btn primary" disabled>Salvar trechos</button>
+      </div>
+    </div>
+
+    <audio id="ed-audio" preload="auto"></audio>
+  </dialog>
+
   <script src="js/app.js"></script>
+  <script src="js/editor.js"></script>
 </body>
 </html>
