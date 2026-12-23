@@ -1,0 +1,88 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>CapVideo</title>
+  <link rel="stylesheet" href="css/app.css">
+</head>
+<body>
+  <header class="topbar">
+    <h1>CapVideo</h1>
+    <span class="subtitle">Gravação de tela com áudio</span>
+  </header>
+
+  <main>
+    <section class="card" id="record-card">
+      <h2>Gravação</h2>
+
+      <div class="preview-wrap">
+        <video id="preview" autoplay muted playsinline></video>
+        <div id="preview-placeholder" class="preview-placeholder">
+          A prévia da captura aparece aqui
+        </div>
+        <div id="rec-badge" class="rec-badge" hidden>
+          <span class="dot"></span> REC <span id="timer">00:00</span>
+        </div>
+      </div>
+
+      <div class="controls">
+        <button id="btn-start" class="btn primary">Iniciar gravação</button>
+        <button id="btn-stop" class="btn danger" disabled>Parar</button>
+        <label class="check">
+          <input type="checkbox" id="chk-mic"> Incluir microfone
+        </label>
+      </div>
+
+      <p class="hint">
+        Para gravar o áudio, escolha uma <strong>aba</strong> (marque “Compartilhar áudio da aba”) ou a
+        <strong>tela inteira</strong> (marque “Compartilhar áudio do sistema”). No Windows, a opção
+        <strong>janela</strong> não captura áudio.
+      </p>
+
+      <p id="record-status" class="status" role="status"></p>
+    </section>
+
+    <section class="card">
+      <h2>Pasta dos arquivos salvos</h2>
+      <div class="folder-row">
+        <code id="folder-path" class="folder-path">…</code>
+        <button id="btn-pick-folder" class="btn">Escolher caminho de arquivos salvos</button>
+        <button id="btn-open-folder" class="btn ghost">Abrir no Explorer</button>
+      </div>
+      <p id="folder-status" class="status" role="status"></p>
+    </section>
+
+    <section class="card">
+      <div class="card-head">
+        <h2>Arquivos salvos</h2>
+        <button id="btn-refresh" class="btn ghost small">Atualizar</button>
+      </div>
+
+      <div id="player-wrap" class="player-wrap" hidden>
+        <div class="player-head">
+          <span id="player-title"></span>
+          <button id="btn-close-player" class="btn ghost small">Fechar</button>
+        </div>
+        <video id="player" controls></video>
+      </div>
+
+      <table class="files">
+        <thead>
+          <tr>
+            <th>Nome</th>
+            <th class="num">Tamanho</th>
+            <th>Modificado</th>
+            <th class="actions-col">Ações</th>
+          </tr>
+        </thead>
+        <tbody id="files-body"></tbody>
+      </table>
+      <p id="files-empty" class="empty" hidden>Nenhum vídeo ou áudio nesta pasta ainda.</p>
+      <p id="files-status" class="status" role="status"></p>
+    </section>
+  </main>
+
+  <script src="js/app.js"></script>
+</body>
+</html>

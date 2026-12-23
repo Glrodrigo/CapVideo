@@ -1,0 +1,18 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+
+  <PropertyGroup>
+    <!-- "-windows" + WinForms: usado só para abrir a janela nativa de seleção de pasta. -->
+    <TargetFramework>net9.0-windows</TargetFramework>
+    <UseWindowsForms>true</UseWindowsForms>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <RootNamespace>CapVideo</RootNamespace>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- Evita conflitos de nomes entre WinForms e ASP.NET Core; o WinForms é importado só onde é usado. -->
+    <Using Remove="System.Windows.Forms" />
+    <Using Remove="System.Drawing" />
+  </ItemGroup>
+
+</Project>
